@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guard Panel – Ambulance Dispatch</title>
+  <meta name="description" content="Guard dispatch panel for requesting ambulances." />
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+  <script src="firebase.js"></script>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg:        #0a0e1a;
+      --surface:   #111827;
+      --surface2:  #1a2235;
+      --border:    rgba(255,255,255,0.08);
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --green:     #22c55e;
+      --green-dim: rgba(34,197,94,0.15);
+      --orange:    #f97316;
+      --orange-dim:rgba(249,115,22,0.15);
+      --red:       #ef4444;
+      --red-dim:   rgba(239,68,68,0.15);
+      --blue:      #3b82f6;
+      --blue-dim:  rgba(59,130,246,0.15);
+      --accent:    #6366f1;
+      --radius:    14px;
+      --radius-sm: 8px;
+      --shadow:    0 4px 24px rgba(0,0,0,0.4);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ─── NAVBAR ─── */
+    .navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 28px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .navbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .navbar-brand .icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--red), var(--accent));
+      border-radius: 8px;
+      display: grid; place-items: center;
+      font-size: 18px;
+    }
+    .live-badge {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: var(--green);
+      background: var(--green-dim);
+      border: 1px solid rgba(34,197,94,0.3);
+      border-radius: 20px; padding: 5px 12px;
+    }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--green); animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:0.5; transform:scale(0.8); }
+    }
+
+    /* ─── LAYOUT ─── */
+    .page        { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+    .section-title {
+      font-size: 12px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 1.2px; color: var(--muted); margin-bottom: 12px;
+    }
+
+    /* ─── MAP PANEL ─── */
+    .map-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .map-panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+    }
+    .map-panel-header h2 { font-size: 14px; font-weight: 700; }
+    #map { height: 380px; }
+
+    /* ─── SELECTED BLOCK CHIP ─── */
+    .block-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--blue-dim);
+      border: 1px solid rgba(59,130,246,0.3);
+      color: var(--blue);
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-size: 13px; font-weight: 600;
+      transition: all 0.2s;
+    }
+    .block-chip.selected { background: var(--accent); color: white; border-color: var(--accent); }
+
+    /* ─── DISPATCH BUTTONS ─── */
+    .dispatch-row {
+      display: flex; gap: 14px; flex-wrap: wrap;
+      padding: 16px 20px; background: var(--surface2);
+      align-items: center;
+    }
+    .dispatch-label { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 24px; border: none; border-radius: var(--radius-sm);
+      font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: all 0.2s; letter-spacing: 0.2px;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+    .btn-emergency {
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      color: white;
+      box-shadow: 0 2px 14px rgba(220,38,38,0.4);
+    }
+    .btn-emergency:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(220,38,38,0.55);
+    }
+    .btn-normal {
+      background: linear-gradient(135deg, #ea580c, #c2410c);
+      color: white;
+      box-shadow: 0 2px 14px rgba(234,88,12,0.4);
+    }
+    .btn-normal:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(234,88,12,0.55);
+    }
+
+    /* ─── STATUS BAR ─── */
+    .status-bar {
+      padding: 10px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 13px; color: var(--muted);
+      min-height: 40px;
+    }
+    .status-bar .highlight { color: var(--text); font-weight: 600; }
+
+    /* ─── FLEET GRID ─── */
+    .fleet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .amb-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      transition: transform 0.2s, box-shadow 0.2s;
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity:0; transform:translateY(6px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .amb-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+    .amb-card-top {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+    }
+    .amb-avatar {
+      width: 42px; height: 42px; border-radius: 10px;
+      display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
+    }
+    .amb-avatar.available { background: var(--green-dim); }
+    .amb-avatar.normal    { background: var(--orange-dim); }
+    .amb-avatar.emergency { background: var(--red-dim); }
+
+    .amb-id-text { font-size: 15px; font-weight: 700; }
+    .amb-status-text { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .amb-badge {
+      font-size: 11px; font-weight: 700;
+      padding: 3px 10px; border-radius: 20px; margin-left: auto;
+    }
+    .amb-badge.available { background:var(--green-dim); color:var(--green); border:1px solid rgba(34,197,94,0.3); }
+    .amb-badge.normal    { background:var(--orange-dim);color:var(--orange);border:1px solid rgba(249,115,22,0.3); }
+    .amb-badge.emergency { background:var(--red-dim);   color:var(--red);   border:1px solid rgba(239,68,68,0.3); }
+
+    .capacity-bar-wrap { display:flex; align-items:center; gap:8px; }
+    .capacity-bar { flex:1; height:6px; background:rgba(255,255,255,0.08); border-radius:99px; overflow:hidden; }
+    .capacity-fill { height:100%; border-radius:99px; transition:width 0.5s cubic-bezier(0.4,0,0.2,1); }
+    .capacity-fill.green  { background:var(--green); }
+    .capacity-fill.orange { background:var(--orange); }
+    .capacity-fill.red    { background:var(--red); }
+    .capacity-text { font-size:11px; color:var(--muted); white-space:nowrap; font-weight:600; font-variant-numeric:tabular-nums; }
+
+    /* ─── TOAST ─── */
+    #toast-container {
+      position:fixed; bottom:24px; right:24px; z-index:9999;
+      display:flex; flex-direction:column; gap:10px;
+    }
+    .toast {
+      display:flex; align-items:center; gap:10px;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:var(--radius-sm); padding:14px 18px;
+      font-size:13px; font-weight:500; box-shadow:var(--shadow);
+      animation:slideIn 0.3s ease; min-width:260px;
+    }
+    @keyframes slideIn { from{transform:translateX(60px);opacity:0} to{transform:translateX(0);opacity:1} }
+    .toast.out { animation:slideOut 0.3s ease forwards; }
+    @keyframes slideOut { to{transform:translateX(60px);opacity:0} }
+  </style>
+</head>
+
+<body>
+
+<!-- NAV -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="icon">👮</div>
+    <span>Guard Dispatch</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+
+    <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+  </div>
+</nav>
+
+<main class="page">
+
+  <!-- MAP -->
+  <p class="section-title">📍 Select Location</p>
+  <div class="map-panel">
+    <div class="map-panel-header">
+      <h2>Campus Map</h2>
+      <span id="blockChip" class="block-chip">No block selected</span>
+    </div>
+    <div id="map"></div>
+    <div class="dispatch-row">
+      <span class="dispatch-label">Dispatch ambulance to selected block:</span>
+      <button id="btnEmergency" class="btn btn-emergency" onclick="createRequest('EMERGENCY')">
+        🚨 Emergency
+      </button>
+      <button id="btnNormal" class="btn btn-normal" onclick="createRequest('NORMAL')">
+        🔵 Normal Case
+      </button>
+    </div>
+    <div class="status-bar" id="statusBar">
+      Click a block marker on the map, then choose a request type.
+    </div>
+  </div>
+
+  <!-- FLEET -->
+  <p class="section-title">🚑 Ambulance Fleet</p>
+  <div class="fleet-grid" id="fleetGrid">
+    <p style="color:var(--muted);font-size:13px;grid-column:1/-1">Loading…</p>
+  </div>
+
+</main>
+
+<div id="toast-container"></div>
+
+<script>
+const MAX_NORMAL = 5;
+
+/* ─── MAP ─── */
+const map = L.map('map').setView([12.9692, 79.1559], 16);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+const blocks = {
+  "Q Block":  [12.974412858381912, 79.16406976351729],
+  "PRP":      [12.971412707252215, 79.16634516915931],
+  "Stadium":  [12.975962361508099, 79.16066148555831],
+  "SJT":      [12.971475111248182, 79.16340190042669]
+};
+
+let selectedBlock = null;
+
+// custom icon
+const markerIcon = L.divIcon({
+  html: `<div style="
+    width:32px;height:32px;border-radius:50% 50% 50% 0;
+    background:linear-gradient(135deg,#6366f1,#3b82f6);
+    transform:rotate(-45deg);
+    border:2px solid white;
+    box-shadow:0 2px 8px rgba(0,0,0,0.4);
+  "></div>`,
+  className: '',
+  iconSize: [32, 32],
+  iconAnchor: [16, 32],
+  popupAnchor: [0, -32]
+});
+
+for (let name in blocks) {
+  L.marker(blocks[name], { icon: markerIcon })
+    .addTo(map)
+    .bindPopup(`<strong>${name}</strong><br><small>Click to select</small>`)
+    .on("click", () => {
+      selectedBlock = name;
+      const chip = document.getElementById('blockChip');
+      chip.textContent = '📍 ' + name;
+      chip.classList.add('selected');
+      document.getElementById('statusBar').innerHTML =
+        `Selected: <span class="highlight">${name}</span> — now choose Emergency or Normal.`;
+    });
+}
+
+/* ─── AMBULANCES ─── */
+let ambulances = [];
+
+db.collection("ambulances").onSnapshot(snap => {
+  ambulances = [];
+  let html = '';
+
+  snap.forEach(doc => {
+    const amb = doc.data();
+    const id  = doc.id;
+    ambulances.push({ id, ...amb });
+
+    const active   = amb.activeNormal || 0;
+    const isBusyN  = amb.status === 'BUSY_NORMAL';
+    const isEmerg  = amb.status === 'BUSY_EMERGENCY';
+    const isAvail  = amb.status === 'AVAILABLE';
+
+    const pct      = isEmerg ? 100 : Math.round((active / MAX_NORMAL) * 100);
+    const barColor = isEmerg ? 'red' : (pct >= 80 ? 'red' : (pct > 0 ? 'orange' : 'green'));
+    const avatarCls = isEmerg ? 'emergency' : (isBusyN ? 'normal' : 'available');
+    const badgeCls  = avatarCls;
+
+    let badgeTxt = 'Available';
+    let subText  = 'Ready';
+    if (isEmerg)  { badgeTxt = 'Emergency'; subText = 'On emergency'; }
+    else if (isBusyN) {
+      badgeTxt = `${active}/${MAX_NORMAL}`;
+      subText  = active < MAX_NORMAL ? `Can take ${MAX_NORMAL - active} more` : 'At capacity';
+    }
+
+    html += `
+      <div class="amb-card">
+        <div class="amb-card-top">
+          <div class="amb-avatar ${avatarCls}">🚑</div>
+          <div>
+            <div class="amb-id-text">${id}</div>
+            <div class="amb-status-text">${subText}</div>
+          </div>
+          <div class="amb-badge ${badgeCls}">${badgeTxt}</div>
+        </div>
+        <div class="capacity-bar-wrap">
+          <div class="capacity-bar">
+            <div class="capacity-fill ${barColor}" style="width:${pct}%"></div>
+          </div>
+          <div class="capacity-text">${active} / ${MAX_NORMAL}</div>
+        </div>
+      </div>`;
+  });
+
+  document.getElementById('fleetGrid').innerHTML = html || '<p style="color:var(--muted);font-size:13px">No ambulances found.</p>';
+});
+
+
+/* ─── FIND BEST AMBULANCE ─── */
+/*
+  For NORMAL requests:  prefer AVAILABLE ambulances nearest to the block.
+                        If none are AVAILABLE, use the BUSY_NORMAL one with
+                        fewest active trips (as long as it's under MAX_NORMAL).
+  For EMERGENCY requests: only assign to AVAILABLE ambulances.
+*/
+function findBestAmbulance(type, coords) {
+
+  if (type === 'EMERGENCY') {
+    // only AVAILABLE
+    let best = null, minDist = Infinity;
+    ambulances.forEach(amb => {
+      if (amb.status !== 'AVAILABLE') return;
+      const dist = calcDist(amb, coords);
+      if (dist < minDist) { minDist = dist; best = amb; }
+    });
+    return best;
+  }
+
+  // NORMAL — first try AVAILABLE
+  let bestAvailable = null, minDistA = Infinity;
+  ambulances.forEach(amb => {
+    if (amb.status !== 'AVAILABLE') return;
+    const dist = calcDist(amb, coords);
+    if (dist < minDistA) { minDistA = dist; bestAvailable = amb; }
+  });
+  if (bestAvailable) return bestAvailable;
+
+  // Fallback: BUSY_NORMAL with fewest trips and under cap
+  let bestBusy = null, minTrips = Infinity;
+  ambulances.forEach(amb => {
+    if (amb.status !== 'BUSY_NORMAL') return;
+    const active = amb.activeNormal || 0;
+    if (active >= MAX_NORMAL) return;        // already full
+    if (active < minTrips) { minTrips = active; bestBusy = amb; }
+  });
+
+  return bestBusy;
+}
+
+function calcDist(amb, coords) {
+  if (amb.lat == null || amb.lng == null) return Infinity;
+  return Math.sqrt(
+    Math.pow(amb.lat - coords[0], 2) +
+    Math.pow(amb.lng - coords[1], 2)
+  );
+}
+
+
+/* ─── CREATE REQUEST ─── */
+async function createRequest(type) {
+  if (!selectedBlock) {
+    showToast('Please select a block on the map first.', 'orange');
+    return;
+  }
+
+  const coords  = blocks[selectedBlock];
+  const nearest = findBestAmbulance(type, coords);
+
+  if (!nearest) {
+    if (type === 'EMERGENCY') {
+      showToast('⚠️ No available ambulance for emergency!', 'red');
+    } else {
+      showToast('⚠️ All ambulances are at full capacity.', 'orange');
+    }
+    document.getElementById('statusBar').innerHTML =
+      `<span style="color:var(--red)">No suitable ambulance available for ${type} request.</span>`;
+    return;
+  }
+
+  // disable buttons during dispatch
+  document.getElementById('btnEmergency').disabled = true;
+  document.getElementById('btnNormal').disabled    = true;
+
+  try {
+    await db.collection("requests").add({
+      type,
+      block: selectedBlock,
+      lat: coords[0],
+      lng: coords[1],
+      status: "PENDING",
+      assignedAmbulance: nearest.id,
+      createdAt: Date.now()
+    });
+
+    const typeLabel = type === 'EMERGENCY' ? '🚨 Emergency' : '🔵 Normal';
+    document.getElementById('statusBar').innerHTML =
+      `${typeLabel} request dispatched → <span class="highlight">${nearest.id}</span> heading to <span class="highlight">${selectedBlock}</span>`;
+
+    showToast(`${typeLabel} dispatched to ${nearest.id}`, type === 'EMERGENCY' ? 'red' : 'orange');
+  } catch (e) {
+    showToast('Error creating request. Try again.', 'red');
+    console.error(e);
+  }
+
+  setTimeout(() => {
+    document.getElementById('btnEmergency').disabled = false;
+    document.getElementById('btnNormal').disabled    = false;
+  }, 1500);
+}
+
+
+/* ─── TOAST ─── */
+function showToast(msg, color = 'blue') {
+  const icons = { green: '✅', orange: '🟠', red: '🔴', blue: 'ℹ️' };
+  const container = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span style="color:var(--${color})">${icons[color] || 'ℹ️'}</span><span>${msg}</span>`;
+  container.appendChild(t);
+  setTimeout(() => {
+    t.classList.add('out');
+    setTimeout(() => t.remove(), 300);
+  }, 3500);
+}
+
+/* ─── AUTO-SEED FLEET ─── */
+(async function seedFleet() {
+  const ids = ['AMB1','AMB2','AMB3','AMB4','AMB5'];
+  const batch = db.batch();
+  let seeded = 0;
+  for (const id of ids) {
+    const ref  = db.collection("ambulances").doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      batch.set(ref, { status: "AVAILABLE", activeNormal: 0, currentRequest: null });
+      seeded++;
+    }
+  }
+  if (seeded > 0) await batch.commit();
+})();
+</script>
+
+</body>
+</html>

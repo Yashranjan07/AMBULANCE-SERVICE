@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Driver Panel – Ambulance System</title>
+  <meta name="description" content="Ambulance driver panel for trip management and dispatch." />
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+  <script src="firebase.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg:         #0a0e1a;
+      --surface:    #111827;
+      --surface2:   #1a2235;
+      --surface3:   #212d42;
+      --border:     rgba(255,255,255,0.07);
+      --text:       #e2e8f0;
+      --muted:      #64748b;
+      --green:      #22c55e;
+      --green-dim:  rgba(34,197,94,0.15);
+      --orange:     #f97316;
+      --orange-dim: rgba(249,115,22,0.15);
+      --red:        #ef4444;
+      --red-dim:    rgba(239,68,68,0.15);
+      --blue:       #3b82f6;
+      --blue-dim:   rgba(59,130,246,0.15);
+      --accent:     #6366f1;
+      --radius:     16px;
+      --radius-sm:  10px;
+      --shadow:     0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ══════════════════════════════════════
+       LOGIN SCREEN
+    ══════════════════════════════════════ */
+    #loginScreen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 20px;
+    }
+
+    .login-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 48px 40px;
+      max-width: 420px;
+      width: 100%;
+      text-align: center;
+      box-shadow: var(--shadow);
+      animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0.88); opacity: 0; }
+      to   { transform: scale(1);    opacity: 1; }
+    }
+
+    .login-logo {
+      width: 80px; height: 80px;
+      background: linear-gradient(135deg, #ef4444, #6366f1);
+      border-radius: 22px;
+      display: grid; place-items: center;
+      font-size: 38px;
+      margin: 0 auto 24px;
+      box-shadow: 0 8px 24px rgba(239,68,68,0.35);
+    }
+
+    .login-card h1 {
+      font-size: 24px; font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+    .login-card p {
+      color: var(--muted); font-size: 14px; margin-bottom: 32px;
+    }
+
+    .amb-selector {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .amb-btn {
+      background: var(--surface2);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 6px;
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.18s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .amb-btn .ico { font-size: 22px; }
+    .amb-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+      background: var(--surface3);
+    }
+    .amb-btn.selected {
+      border-color: var(--accent);
+      background: rgba(99,102,241,0.18);
+      color: white;
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.2);
+    }
+
+    .or-divider {
+      display: flex; align-items: center; gap: 10px;
+      color: var(--muted); font-size: 12px; font-weight: 500;
+      margin-bottom: 14px;
+    }
+    .or-divider::before, .or-divider::after {
+      content: ''; flex: 1;
+      height: 1px; background: var(--border);
+    }
+
+    .id-input {
+      width: 100%;
+      padding: 13px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 14px; font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      margin-bottom: 16px;
+    }
+    .id-input::placeholder { color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .id-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.2);
+    }
+
+    .login-submit {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      color: white;
+      font-family: 'Inter', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 4px 16px rgba(99,102,241,0.4);
+    }
+    .login-submit:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(99,102,241,0.55); }
+    .login-submit:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* ══════════════════════════════════════
+       MAIN DRIVER PANEL
+    ══════════════════════════════════════ */
+    #driverPanel { display: none; width: 100%; max-width: 520px; padding: 20px 16px 40px; }
+
+    /* ─── NAVBAR ─── */
+    .navbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 20px;
+    }
+    .navbar-brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #ef4444, #6366f1);
+      display: grid; place-items: center; font-size: 18px;
+    }
+    .brand-name { font-size: 15px; font-weight: 700; }
+    .brand-sub  { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    .loc-badge {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600;
+      border-radius: 20px; padding: 5px 12px;
+      border: 1px solid;
+    }
+    .loc-badge.active   { color: var(--green);  background: var(--green-dim);  border-color: rgba(34,197,94,0.3); }
+    .loc-badge.inactive { color: var(--muted);  background: var(--surface2);   border-color: var(--border); }
+    .loc-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .loc-dot.pulse { animation: pulse 1.4s infinite; }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:0.5; transform:scale(0.75); }
+    }
+
+    /* ─── STATUS HERO ─── */
+    .status-hero {
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      margin-bottom: 16px;
+      text-align: center;
+      border: 1px solid;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.4s ease;
+    }
+    .status-hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.06;
+      background: radial-gradient(circle at 50% 0%, white, transparent 70%);
+    }
+    .status-hero.available { background: rgba(34,197,94,0.1);  border-color: rgba(34,197,94,0.3); }
+    .status-hero.normal    { background: rgba(249,115,22,0.1); border-color: rgba(249,115,22,0.3); }
+    .status-hero.emergency { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.35); }
+
+    .status-icon-wrap {
+      width: 72px; height: 72px;
+      border-radius: 20px;
+      display: grid; place-items: center;
+      font-size: 34px;
+      margin: 0 auto 16px;
+      transition: all 0.4s;
+    }
+    .available .status-icon-wrap { background: var(--green-dim);  box-shadow: 0 0 24px rgba(34,197,94,0.25); }
+    .normal    .status-icon-wrap { background: var(--orange-dim); box-shadow: 0 0 24px rgba(249,115,22,0.25); }
+    .emergency .status-icon-wrap { background: var(--red-dim);    box-shadow: 0 0 32px rgba(239,68,68,0.4);  animation: emergencyPulse 1s infinite; }
+    @keyframes emergencyPulse {
+      0%,100% { box-shadow: 0 0 32px rgba(239,68,68,0.4); }
+      50%      { box-shadow: 0 0 48px rgba(239,68,68,0.7); }
+    }
+
+    .status-label {
+      font-size: 28px; font-weight: 900;
+      letter-spacing: -1px;
+      transition: color 0.3s;
+    }
+    .available .status-label { color: var(--green); }
+    .normal    .status-label { color: var(--orange); }
+    .emergency .status-label { color: var(--red); }
+
+    .status-sub {
+      font-size: 13px; color: var(--muted); margin-top: 6px;
+    }
+
+    /* ─── CAPACITY ─── */
+    .capacity-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      margin-bottom: 16px;
+    }
+    .capacity-header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+    }
+    .capacity-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+    .capacity-count { font-size: 22px; font-weight: 800; }
+
+    .bar-track {
+      height: 10px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.6s cubic-bezier(0.4,0,0.2,1), background 0.4s;
+    }
+
+    .slots-row {
+      display: flex; gap: 8px;
+    }
+    .slot {
+      flex: 1; height: 36px;
+      border-radius: 8px;
+      border: 1px dashed var(--border);
+      background: var(--surface2);
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 600;
+      color: var(--muted);
+      transition: all 0.3s;
+    }
+    .slot.filled {
+      border-style: solid;
+      border-color: rgba(249,115,22,0.4);
+      background: var(--orange-dim);
+      color: var(--orange);
+      font-size: 16px;
+    }
+    .slot.emergency-slot {
+      border-style: solid;
+      border-color: rgba(239,68,68,0.4);
+      background: var(--red-dim);
+      color: var(--red);
+      font-size: 16px;
+    }
+
+    /* ─── QUEUE ─── */
+    .info-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;
+    }
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      text-align: center;
+    }
+    .info-card-value { font-size: 28px; font-weight: 800; }
+    .info-card-label { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; margin-top: 4px; }
+    .info-card .orange { color: var(--orange); }
+    .info-card .blue   { color: var(--blue); }
+
+    /* ─── ACTIVE TRIPS LIST ─── */
+    .trips-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .trips-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      font-size: 13px; font-weight: 700;
+    }
+    .trip-item {
+      display: flex; align-items: center; gap: 14px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      animation: fadeIn 0.35s ease;
+    }
+    .trip-item:last-child { border-bottom: none; }
+    @keyframes fadeIn {
+      from { opacity:0; transform:translateX(-8px); }
+      to   { opacity:1; transform:translateX(0); }
+    }
+    .trip-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .trip-dot.normal    { background: var(--orange); }
+    .trip-dot.emergency { background: var(--red); }
+    .trip-info { flex: 1; }
+    .trip-block { font-size: 14px; font-weight: 600; }
+    .trip-id    { font-size: 11px; color: var(--muted); font-family: monospace; margin-top: 2px; }
+    .trip-badge {
+      font-size: 11px; font-weight: 700; padding: 3px 10px;
+      border-radius: 20px; white-space: nowrap;
+    }
+    .trip-badge.normal    { background: var(--orange-dim); color: var(--orange); border: 1px solid rgba(249,115,22,0.3); }
+    .trip-badge.emergency { background: var(--red-dim);    color: var(--red);    border: 1px solid rgba(239,68,68,0.3); }
+    .trips-empty {
+      padding: 28px; text-align: center; color: var(--muted); font-size: 13px;
+    }
+
+    /* ─── BUTTONS ─── */
+    .btn-complete {
+      width: 100%;
+      padding: 18px;
+      border: none;
+      border-radius: var(--radius);
+      font-family: 'Inter', sans-serif;
+      font-size: 16px; font-weight: 800;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: -0.3px;
+      margin-bottom: 12px;
+    }
+    .btn-complete.normal {
+      background: linear-gradient(135deg, #ea580c, #c2410c);
+      color: white;
+      box-shadow: 0 4px 20px rgba(234,88,12,0.4);
+    }
+    .btn-complete.normal:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(234,88,12,0.55);
+    }
+    .btn-complete.emergency {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      color: white;
+      box-shadow: 0 4px 20px rgba(220,38,38,0.4);
+      animation: glowPulse 1.5s infinite;
+    }
+    @keyframes glowPulse {
+      0%,100% { box-shadow: 0 4px 20px rgba(220,38,38,0.4); }
+      50%      { box-shadow: 0 6px 32px rgba(220,38,38,0.7); }
+    }
+    .btn-complete.available {
+      background: var(--surface2);
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      cursor: not-allowed;
+    }
+    .btn-complete:disabled { opacity: 0.5; cursor: not-allowed; animation: none; }
+
+    /* ─── HISTORY ─── */
+    .history-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .history-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px; border-bottom: 1px solid var(--border);
+      font-size: 13px; font-weight: 700;
+    }
+    .history-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 20px; border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .history-item:last-child { border-bottom: none; }
+    .history-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .history-dot.green  { background: var(--green); }
+    .history-dot.orange { background: var(--orange); }
+    .history-dot.red    { background: var(--red); }
+    .history-text { flex:1; color: var(--text); line-height: 1.5; }
+    .history-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .history-empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+
+    /* ─── TOAST ─── */
+    #toast-container {
+      position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .toast {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 14px 18px;
+      font-size: 13px; font-weight: 500; box-shadow: var(--shadow);
+      animation: slideIn 0.3s ease; min-width: 260px;
+    }
+    @keyframes slideIn { from{transform:translateX(60px);opacity:0} to{transform:translateX(0);opacity:1} }
+    .toast.out { animation:slideOut 0.3s ease forwards; }
+    @keyframes slideOut { to{transform:translateX(60px);opacity:0} }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     LOGIN SCREEN
+══════════════════════════════════════ -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">🚑</div>
+    <h1>Driver Login</h1>
+    <p>Select your ambulance ID to begin your shift</p>
+
+    <div class="amb-selector" id="ambSelector">
+      <button class="amb-btn" onclick="selectAmb('AMB1')" id="sel-AMB1"><span class="ico">🚑</span>AMB1</button>
+      <button class="amb-btn" onclick="selectAmb('AMB2')" id="sel-AMB2"><span class="ico">🚑</span>AMB2</button>
+      <button class="amb-btn" onclick="selectAmb('AMB3')" id="sel-AMB3"><span class="ico">🚑</span>AMB3</button>
+      <button class="amb-btn" onclick="selectAmb('AMB4')" id="sel-AMB4"><span class="ico">🚑</span>AMB4</button>
+      <button class="amb-btn" onclick="selectAmb('AMB5')" id="sel-AMB5"><span class="ico">🚑</span>AMB5</button>
+      <button class="amb-btn" onclick="selectAmb('AMB6')" id="sel-AMB6"><span class="ico">🚑</span>AMB6</button>
+      <button class="amb-btn" onclick="selectAmb('AMB7')" id="sel-AMB7"><span class="ico">🚑</span>AMB7</button>
+      <button class="amb-btn" onclick="selectAmb('AMB8')" id="sel-AMB8"><span class="ico">🚑</span>AMB8</button>
+    </div>
+
+    <div class="or-divider">or enter ID manually</div>
+    <input
+      class="id-input"
+      id="manualIdInput"
+      type="text"
+      placeholder="e.g. AMB3 or any custom ID"
+      maxlength="20"
+      oninput="onManualInput(this.value)"
+    />
+
+    <button class="login-submit" id="loginBtn" onclick="startShift()" disabled>
+      Start Shift →
+    </button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     DRIVER PANEL
+══════════════════════════════════════ -->
+<div id="driverPanel">
+
+  <!-- Navbar -->
+  <div class="navbar">
+    <div class="navbar-brand">
+      <div class="brand-icon">🚑</div>
+      <div>
+        <div class="brand-name" id="navDriverId">—</div>
+        <div class="brand-sub">Driver Panel</div>
+      </div>
+    </div>
+    <div class="loc-badge inactive" id="locBadge">
+      <span class="loc-dot"></span>
+      <span id="locText">No GPS</span>
+    </div>
+  </div>
+
+  <!-- STATUS HERO -->
+  <div class="status-hero available" id="statusHero">
+    <div class="status-icon-wrap" id="statusIcon">🟢</div>
+    <div class="status-label"     id="statusLabel">AVAILABLE</div>
+    <div class="status-sub"       id="statusSub">Ready to receive requests</div>
+  </div>
+
+  <!-- CAPACITY BAR -->
+  <div class="capacity-card">
+    <div class="capacity-header">
+      <span class="capacity-title">Normal Trip Capacity</span>
+      <span class="capacity-count" id="capacityCount" style="color:var(--green)">0 / 5</span>
+    </div>
+    <div class="bar-track">
+      <div class="bar-fill" id="capacityBar" style="width:0%;background:var(--green)"></div>
+    </div>
+    <div class="slots-row" id="slotsRow">
+      <div class="slot" id="slot0">—</div>
+      <div class="slot" id="slot1">—</div>
+      <div class="slot" id="slot2">—</div>
+      <div class="slot" id="slot3">—</div>
+      <div class="slot" id="slot4">—</div>
+    </div>
+  </div>
+
+  <!-- INFO ROW -->
+  <div class="info-row">
+    <div class="info-card">
+      <div class="info-card-value orange" id="infoQueue">0</div>
+      <div class="info-card-label">In Queue</div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-value blue" id="infoCompleted">0</div>
+      <div class="info-card-label">Completed</div>
+    </div>
+  </div>
+
+  <!-- ACTIVE TRIPS -->
+  <div class="trips-card">
+    <div class="trips-header">
+      <span>🗂️ Active Trips</span>
+      <span id="tripsCount" style="color:var(--muted);font-weight:400;font-size:12px">0 active</span>
+    </div>
+    <div id="tripsList">
+      <div class="trips-empty">No active trips. Waiting for requests…</div>
+    </div>
+  </div>
+
+  <!-- COMPLETE TRIP BUTTON -->
+  <button class="btn-complete available" id="completeTripBtn" onclick="completeTrip()" disabled>
+    ✓ Complete Trip
+  </button>
+
+  <!-- HISTORY LOG -->
+  <div class="history-card">
+    <div class="history-header">
+      <span>📋 History</span>
+      <button onclick="clearHistory()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;font-family:inherit;">Clear</button>
+    </div>
+    <div id="historyList">
+      <div class="history-empty">No activity yet.</div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+/* ══════════════════════════════════════
+   STATE
+══════════════════════════════════════ */
+const MAX_NORMAL    = 5;
+let driverId        = null;
+let activeNormal    = 0;
+let currentEmergency= null;
+let queue           = [];
+let activeTrips     = [];   // { id, block, type }
+let completedCount  = 0;
+let historyLog      = [];
+let locationWatcher = null;
+
+/* ══════════════════════════════════════
+   LOGIN
+══════════════════════════════════════ */
+let selectedId = null;
+
+function selectAmb(id) {
+  selectedId = id;
+  document.querySelectorAll('.amb-btn').forEach(b => b.classList.remove('selected'));
+  const btn = document.getElementById('sel-' + id);
+  if (btn) btn.classList.add('selected');
+  // sync text input
+  document.getElementById('manualIdInput').value = id;
+  document.getElementById('loginBtn').disabled = false;
+}
+
+function onManualInput(val) {
+  const trimmed = val.trim().toUpperCase();
+  // deselect all buttons
+  document.querySelectorAll('.amb-btn').forEach(b => b.classList.remove('selected'));
+  if (trimmed) {
+    selectedId = trimmed;
+    // highlight matching button if it exists
+    const btn = document.getElementById('sel-' + trimmed);
+    if (btn) btn.classList.add('selected');
+    document.getElementById('loginBtn').disabled = false;
+  } else {
+    selectedId = null;
+    document.getElementById('loginBtn').disabled = true;
+  }
+}
+
+async function startShift() {
+  if (!selectedId) return;
+  driverId = selectedId;
+
+  // Read existing Firestore state (so page refresh doesn't wipe active trip count)
+  const existing = await db.collection("ambulances").doc(driverId).get();
+  if (existing.exists) {
+    const data = existing.data();
+    activeNormal     = data.activeNormal     || 0;
+    currentEmergency = data.currentRequest   || null;
+    // Rebuild stub activeTrips from count so capacity display is correct
+    activeTrips = [];
+    for (let i = 0; i < activeNormal; i++) {
+      activeTrips.push({ id: 'restored-' + i, block: '—', type: 'NORMAL' });
+    }
+  }
+
+  // Register / update presence in Firestore (preserve existing status & count)
+  const initStatus = activeNormal > 0 ? "BUSY_NORMAL" : "AVAILABLE";
+  await db.collection("ambulances").doc(driverId).set({
+    status:        initStatus,
+    activeNormal:  activeNormal,
+    currentRequest: currentEmergency || null
+  }, { merge: true });
+
+  // swap screens
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('driverPanel').style.display  = 'block';
+  document.getElementById('navDriverId').textContent    = driverId;
+
+  startLocationTracking();
+  listenForRequests();
+  updateAllUI();
+  addHistory('Shift started', 'green');
+  showToast('Welcome, ' + driverId + '! Shift started.', 'green');
+}
+
+/* ══════════════════════════════════════
+   GPS
+══════════════════════════════════════ */
+function startLocationTracking() {
+  if (!navigator.geolocation) {
+    updateLocBadge(false, 'No GPS');
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => sendLocation(pos),
+    ()  => updateLocBadge(false, 'GPS denied')
+  );
+
+  locationWatcher = setInterval(() => {
+    navigator.geolocation.getCurrentPosition(pos => sendLocation(pos));
+  }, 3000);
+}
+
+function sendLocation(pos) {
+  const { latitude: lat, longitude: lng } = pos.coords;
+  db.collection("ambulances").doc(driverId).set({ lat, lng }, { merge: true });
+  updateLocBadge(true, lat.toFixed(4) + ', ' + lng.toFixed(4));
+}
+
+function updateLocBadge(active, text) {
+  const badge = document.getElementById('locBadge');
+  const dot   = badge.querySelector('.loc-dot');
+  badge.className = 'loc-badge ' + (active ? 'active' : 'inactive');
+  dot.className   = 'loc-dot' + (active ? ' pulse' : '');
+  document.getElementById('locText').textContent = active ? '📍 GPS Live' : text;
+}
+
+/* ══════════════════════════════════════
+   LISTEN FOR REQUESTS
+══════════════════════════════════════ */
+function listenForRequests() {
+  db.collection("requests")
+    .where("assignedAmbulance", "==", driverId)
+    .onSnapshot(snapshot => {
+      snapshot.docChanges().forEach(change => {
+        if (change.type !== "added") return;
+        const doc = change.doc;
+        const req = doc.data();
+        if (req.status === "ASSIGNED" || req.status === "COMPLETED") return;
+
+        if (req.type === "EMERGENCY") handleEmergency(doc.id, req);
+        else                          handleNormal(doc.id, req);
+      });
+    });
+}
+
+/* ══════════════════════════════════════
+   HANDLE EMERGENCY
+══════════════════════════════════════ */
+async function handleEmergency(id, req) {
+  queue = [];
+  activeNormal = 0;
+  activeTrips  = [{ id, block: req.block || 'Unknown', type: 'EMERGENCY' }];
+
+  await db.collection("requests").doc(id).update({ status: "ASSIGNED" });
+  await db.collection("ambulances").doc(driverId).update({
+    status: "BUSY_EMERGENCY",
+    currentRequest: id,
+    activeNormal: 0
+  });
+
+  currentEmergency = id;
+  addHistory('🚨 Emergency dispatched → ' + (req.block || 'Unknown'), 'red');
+  showToast('🚨 Emergency! Heading to ' + (req.block || 'Unknown'), 'red');
+  renderAll();
+}
+
+/* ══════════════════════════════════════
+   HANDLE NORMAL
+══════════════════════════════════════ */
+async function handleNormal(id, req) {
+  if (activeNormal < MAX_NORMAL) {
+    activeNormal++;
+    activeTrips.push({ id, block: req.block || 'Unknown', type: 'NORMAL' });
+
+    await db.collection("requests").doc(id).update({ status: "ASSIGNED" });
+    await db.collection("ambulances").doc(driverId).update({
+      status: "BUSY_NORMAL",
+      activeNormal: activeNormal
+    });
+
+    addHistory('Normal trip → ' + (req.block || 'Unknown'), 'orange');
+    showToast('New normal trip: ' + (req.block || 'Unknown'), 'orange');
+    renderAll();
+  } else {
+    queue.push({ id, req });
+    document.getElementById('infoQueue').textContent = queue.length;
+    addHistory('Request queued (at capacity)', 'blue');
+  }
+}
+
+/* ══════════════════════════════════════
+   COMPLETE TRIP
+══════════════════════════════════════ */
+async function completeTrip() {
+  const btn = document.getElementById('completeTripBtn');
+  btn.disabled = true;
+
+  if (currentEmergency) {
+    await db.collection("requests").doc(currentEmergency).update({ status: "COMPLETED" });
+    addHistory('✅ Emergency trip completed', 'green');
+    currentEmergency = null;
+    activeTrips = [];
+  } else if (activeNormal > 0) {
+    // complete the oldest active trip
+    const finished = activeTrips.shift();
+    if (finished) {
+      await db.collection("requests").doc(finished.id).update({ status: "COMPLETED" });
+      addHistory('✅ Normal trip completed → ' + finished.block, 'green');
+    }
+    activeNormal--;
+    completedCount++;
+  }
+
+  let status = "AVAILABLE";
+  if (currentEmergency)   status = "BUSY_EMERGENCY";
+  else if (activeNormal > 0) status = "BUSY_NORMAL";
+
+  await db.collection("ambulances").doc(driverId).update({
+    status,
+    currentRequest: currentEmergency,
+    activeNormal
+  });
+
+  document.getElementById('infoCompleted').textContent = completedCount;
+  showToast('Trip completed!', 'green');
+  renderAll();
+  processQueue();
+
+  setTimeout(() => { btn.disabled = false; }, 800);
+}
+
+/* ══════════════════════════════════════
+   PROCESS QUEUE
+══════════════════════════════════════ */
+function processQueue() {
+  while (queue.length && activeNormal < MAX_NORMAL) {
+    const { id, req } = queue.shift();
+    handleNormal(id, req);
+  }
+  document.getElementById('infoQueue').textContent = queue.length;
+}
+
+/* ══════════════════════════════════════
+   RENDER ALL
+══════════════════════════════════════ */
+function renderAll() {
+  renderStatusHero();
+  renderCapacity();
+  renderTripsList();
+  renderCompleteBtn();
+}
+
+function renderStatusHero() {
+  const hero  = document.getElementById('statusHero');
+  const icon  = document.getElementById('statusIcon');
+  const label = document.getElementById('statusLabel');
+  const sub   = document.getElementById('statusSub');
+
+  if (currentEmergency) {
+    hero.className  = 'status-hero emergency';
+    icon.textContent = '🚨';
+    label.textContent = 'EMERGENCY';
+    sub.textContent   = 'Active emergency dispatch in progress';
+  } else if (activeNormal > 0) {
+    hero.className  = 'status-hero normal';
+    icon.textContent = '🟠';
+    label.textContent = 'ON DUTY';
+    sub.textContent   = activeNormal + ' of ' + MAX_NORMAL + ' normal trip slots active';
+  } else {
+    hero.className  = 'status-hero available';
+    icon.textContent = '🟢';
+    label.textContent = 'AVAILABLE';
+    sub.textContent   = 'Ready to receive requests';
+  }
+}
+
+function renderCapacity() {
+  const pct = Math.round((activeNormal / MAX_NORMAL) * 100);
+  const bar  = document.getElementById('capacityBar');
+  const cnt  = document.getElementById('capacityCount');
+
+  if (currentEmergency) {
+    bar.style.width      = '100%';
+    bar.style.background = 'var(--red)';
+    cnt.style.color      = 'var(--red)';
+    cnt.textContent      = 'EMERGENCY';
+  } else {
+    bar.style.width = pct + '%';
+    if (pct === 0)       { bar.style.background = 'var(--green)';  cnt.style.color = 'var(--green)'; }
+    else if (pct < 80)   { bar.style.background = 'var(--orange)'; cnt.style.color = 'var(--orange)'; }
+    else                 { bar.style.background = 'var(--red)';    cnt.style.color = 'var(--red)'; }
+    cnt.textContent = activeNormal + ' / ' + MAX_NORMAL;
+  }
+
+  // slots
+  for (let i = 0; i < MAX_NORMAL; i++) {
+    const slot = document.getElementById('slot' + i);
+    if (currentEmergency) {
+      slot.className   = 'slot emergency-slot';
+      slot.textContent = i === 0 ? '🚨' : '—';
+    } else if (i < activeNormal) {
+      slot.className   = 'slot filled';
+      slot.textContent = '🚑';
+    } else {
+      slot.className   = 'slot';
+      slot.textContent = '—';
+    }
+  }
+}
+
+function renderTripsList() {
+  const list  = document.getElementById('tripsList');
+  const count = document.getElementById('tripsCount');
+  count.textContent = activeTrips.length + ' active';
+
+  if (!activeTrips.length) {
+    list.innerHTML = '<div class="trips-empty">No active trips. Waiting for requests…</div>';
+    return;
+  }
+
+  list.innerHTML = activeTrips.map(t => `
+    <div class="trip-item">
+      <div class="trip-dot ${t.type === 'EMERGENCY' ? 'emergency' : 'normal'}"></div>
+      <div class="trip-info">
+        <div class="trip-block">${t.block}</div>
+        <div class="trip-id">${t.id.slice(0, 14)}…</div>
+      </div>
+      <span class="trip-badge ${t.type === 'EMERGENCY' ? 'emergency' : 'normal'}">
+        ${t.type === 'EMERGENCY' ? '🚨 Emergency' : '🔵 Normal'}
+      </span>
+    </div>
+  `).join('');
+}
+
+function renderCompleteBtn() {
+  const btn = document.getElementById('completeTripBtn');
+  if (currentEmergency) {
+    btn.className   = 'btn-complete emergency';
+    btn.disabled    = false;
+    btn.textContent = '🚨 Complete Emergency Trip';
+  } else if (activeNormal > 0) {
+    btn.className   = 'btn-complete normal';
+    btn.disabled    = false;
+    btn.textContent = '✓ Complete Trip (' + activeNormal + ' remaining)';
+  } else {
+    btn.className   = 'btn-complete available';
+    btn.disabled    = true;
+    btn.textContent = '✓ Complete Trip';
+  }
+}
+
+/* ══════════════════════════════════════
+   HISTORY LOG
+══════════════════════════════════════ */
+function addHistory(text, color = 'blue') {
+  const now  = new Date();
+  const time = now.toLocaleTimeString('en-IN', { hour12: false });
+  historyLog.unshift({ text, color, time });
+  if (historyLog.length > 50) historyLog.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById('historyList');
+  if (!historyLog.length) {
+    el.innerHTML = '<div class="history-empty">No activity yet.</div>';
+    return;
+  }
+  el.innerHTML = historyLog.map(h => `
+    <div class="history-item">
+      <div class="history-dot ${h.color}"></div>
+      <div class="history-text">${h.text}</div>
+      <div class="history-time">${h.time}</div>
+    </div>
+  `).join('');
+}
+
+function clearHistory() {
+  historyLog = [];
+  renderHistory();
+}
+
+/* ══════════════════════════════════════
+   TOAST
+══════════════════════════════════════ */
+function showToast(msg, color = 'blue') {
+  const icons = { green:'✅', orange:'🟠', red:'🚨', blue:'ℹ️' };
+  const container = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span style="color:var(--${color})">${icons[color]||'ℹ️'}</span><span>${msg}</span>`;
+  container.appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, 3500);
+}
+</script>
+</body>
+</html>
